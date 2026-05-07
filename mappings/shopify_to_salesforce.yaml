@@ -1,0 +1,162 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  Shopify → Salesforce field mapping definitions
+#
+#  target_object: Contact | Product2 | Opportunity
+#  upsert_key   : External_ID__c field used for upsert operations
+#  action        : create (default) | archive | adjust_value
+#  stage         : Salesforce StageName value (for Opportunity events)
+# ─────────────────────────────────────────────────────────────────────────────
+
+"customers/create":
+  target_object: Contact
+  fields:
+    email: Email
+    first_name: FirstName
+    last_name: LastName
+    phone: Phone
+    "default_address.city": MailingCity
+    "default_address.country": MailingCountry
+    "default_address.zip": MailingPostalCode
+    "default_address.address1": MailingStreet
+    total_spent:
+      target: Lifetime_Value__c
+      transform: to_float
+    accepts_marketing:
+      target: HasOptedOutOfEmail
+      transform: bool_invert
+    id:
+      target: Shopify_Customer_ID__c
+      transform: to_str
+
+"customers/update":
+  target_object: Contact
+  upsert_key: Shopify_Customer_ID__c
+  fields:
+    email: Email
+    first_name: FirstName
+    last_name: LastName
+    phone: Phone
+    total_spent:
+      target: Lifetime_Value__c
+      transform: to_float
+    id:
+      target: Shopify_Customer_ID__c
+      transform: to_str
+
+"products/create":
+  target_object: Product2
+  fields:
+    title: Name
+    body_html:
+      target: Description
+      transform: strip_html
+    product_type: Family
+    "variants.0.price":
+      target: UnitPrice__c
+      transform: to_float
+    "variants.0.sku":
+      target: StockKeepingUnit
+    id:
+      target: Shopify_Product_ID__c
+      transform: to_str
+    status:
+      target: IsActive
+      transform: shopify_status_to_bool
+
+"products/update":
+  target_object: Product2
+  upsert_key: Shopify_Product_ID__c
+  fields:
+    title: Name
+    "variants.0.price":
+      target: UnitPrice__c
+      transform: to_float
+    "variants.0.inventory_quantity":
+      target: Quantity_Available__c
+      transform: to_int
+    id:
+      target: Shopify_Product_ID__c
+      transform: to_str
+
+"products/delete":
+  target_object: Product2
+  action: archive
+  fields:
+    id:
+      target: Shopify_Product_ID__c
+      transform: to_str
+
+"orders/create":
+  target_object: Opportunity
+  stage: Prospecting
+  fields:
+    name: Name
+    total_price:
+      target: Amount
+      transform: to_float
+    currency: CurrencyIsoCode
+    "customer.email": Email__c
+    created_at:
+      target: CloseDate
+      transform: iso_to_date
+    id:
+      target: Shopify_Order_ID__c
+      transform: to_str
+
+"orders/updated":
+  target_object: Opportunity
+  upsert_key: Shopify_Order_ID__c
+  fields:
+    total_price:
+      target: Amount
+      transform: to_float
+    id:
+      target: Shopify_Order_ID__c
+      transform: to_str
+
+"orders/cancelled":
+  target_object: Opportunity
+  upsert_key: Shopify_Order_ID__c
+  stage: Closed Lost
+  fields:
+    id:
+      target: Shopify_Order_ID__c
+      transform: to_str
+
+"orders/fulfilled":
+  target_object: Opportunity
+  upsert_key: Shopify_Order_ID__c
+  stage: Closed Won
+  fields:
+    id:
+      target: Shopify_Order_ID__c
+      transform: to_str
+    fulfilled_at:
+      target: CloseDate
+      transform: iso_to_date
+
+"refunds/create":
+  target_object: Opportunity
+  action: adjust_value
+  fields:
+    order_id:
+      target: Shopify_Order_ID__c
+      transform: to_str
+    transactions:
+      target: Refund_Amount__c
+      transform: sum_refund_transactions
+
+"checkouts/update":
+  target_object: Lead
+  fields:
+    email: Email
+    "billing_address.first_name": FirstName
+    "billing_address.last_name": LastName
+    "billing_address.phone": Phone
+    total_price:
+      target: AnnualRevenue
+      transform: to_float
+    abandoned_checkout_url: Abandoned_Checkout_URL__c
+    id:
+      target: Shopify_Checkout_ID__c
+      transform: to_str

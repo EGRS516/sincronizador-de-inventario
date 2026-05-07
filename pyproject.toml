@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=75.0"]
+build-backend = "setuptools.backends.legacy:build"
+
+[project]
+name = "sincronizador-inventario"
+version = "0.1.0"
+description = "Shopify ↔ HubSpot/Salesforce Inventory & Lead Synchronizer"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115.5",
+    "uvicorn[standard]>=0.32.1",
+    "motor>=3.7.0",
+    "pymongo>=4.10.1",
+    "redis[hiredis]>=5.2.1",
+    "arq>=0.26.1",
+    "pydantic>=2.10.5",
+    "pydantic-settings>=2.7.1",
+    "hubspot-api-client>=11.1.0",
+    "simple-salesforce>=1.12.6",
+    "pyyaml>=6.0.2",
+    "httpx>=0.28.1",
+    "python-multipart>=0.0.20",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.4",
+    "pytest-asyncio>=0.24.0",
+    "pytest-mock>=3.14.0",
+    "coverage>=7.6.10",
+    "anyio>=4.8.0",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["app"]
+omit = ["tests/*"]

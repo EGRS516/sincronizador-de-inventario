@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard | Sincronizador de Inventario</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="logo">
+                <h1>SYNC ENGINE <span style="font-weight: 300; opacity: 0.5;">PRO</span></h1>
+            </div>
+            <div class="status-badge">
+                <div class="dot" id="system-status-dot"></div>
+                <span id="system-status-text">SISTEMA ACTIVO</span>
+            </div>
+        </header>
+
+        <div class="grid" id="rate-limits-grid">
+            <!-- Shopify Card -->
+            <div class="card">
+                <div class="card-header">
+                    <span class="card-title">Shopify Rate Limit</span>
+                </div>
+                <div class="token-value" id="shopify-tokens">--</div>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="shopify-progress" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <!-- HubSpot Card -->
+            <div class="card">
+                <div class="card-header">
+                    <span class="card-title">HubSpot Rate Limit</span>
+                </div>
+                <div class="token-value" id="hubspot-tokens">--</div>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="hubspot-progress" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <!-- Salesforce Card -->
+            <div class="card">
+                <div class="card-header">
+                    <span class="card-title">Salesforce API Status</span>
+                </div>
+                <div class="token-value" id="salesforce-tokens">--</div>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="salesforce-progress" style="width: 0%"></div>
+                </div>
+            </div>
+        </div>
+
+        <section class="jobs-section">
+            <div class="section-header">
+                <h2>Últimas Sincronizaciones</h2>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID TRABAJO</th>
+                        <th>EVENTO</th>
+                        <th>DESTINO</th>
+                        <th>ESTADO</th>
+                        <th>REINTENTOS</th>
+                        <th>FECHA</th>
+                    </tr>
+                </thead>
+                <tbody id="jobs-table-body">
+                    <tr>
+                        <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 3rem;">
+                            Cargando historial de trabajos...
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+    </div>
+
+    <script>
+        async function updateRateLimits() {
+            try {
+                const response = await fetch('/sync/rate-limits');
+                const data = await response.json();
+                
+                for (const [service, bucket] of Object.entries(data.buckets)) {
+                    const tokensEl = document.getElementById(`${service}-tokens`);
+                    const progressEl = document.getElementById(`${service}-progress`);
+                    
+                    if (tokensEl && progressEl) {
+                        const percent = (bucket.tokens / bucket.capacity) * 100;
+                        tokensEl.textContent = `${Math.floor(bucket.tokens)} / ${bucket.capacity}`;
+                        progressEl.style.width = `${percent}%`;
+                        
+                        // Color coding based on pressure
+                        if (percent < 20) {
+                            progressEl.style.background = 'var(--error)';
+                        } else if (percent < 50) {
+                            progressEl.style.background = 'var(--warning)';
+                        } else {
+                            progressEl.style.background = 'linear-gradient(to right, var(--accent-primary), var(--accent-secondary))';
+                        }
+                    }
+                }
+                document.getElementById('system-status-dot').style.background = 'var(--success)';
+                document.getElementById('system-status-dot').style.boxShadow = '0 0 10px var(--success)';
+                document.getElementById('system-status-text').textContent = 'SISTEMA ACTIVO';
+            } catch (error) {
+                document.getElementById('system-status-dot').style.background = 'var(--error)';
+                document.getElementById('system-status-dot').style.boxShadow = '0 0 10px var(--error)';
+                document.getElementById('system-status-text').textContent = 'ERROR DE CONEXIÓN';
+            }
+        }
+
+        async function updateJobs() {
+            try {
+                const response = await fetch('/sync/jobs?page_size=10');
+                const data = await response.json();
+                const tbody = document.getElementById('jobs-table-body');
+                
+                if (data.items.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 3rem;">No hay trabajos registrados</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = data.items.map(job => `
+                    <tr>
+                        <td style="font-family: monospace; color: var(--text-muted);">${job._id.substring(18)}...</td>
+                        <td class="event-type">${job.event_type}</td>
+                        <td style="text-transform: capitalize;">${job.destination}</td>
+                        <td><span class="badge badge-${job.status}">${job.status.toUpperCase()}</span></td>
+                        <td>${job.attempts}</td>
+                        <td style="color: var(--text-muted);">${new Date(job.created_at).toLocaleTimeString()}</td>
+                    </tr>
+                `).join('');
+            } catch (error) {
+                console.error("Error al cargar trabajos:", error);
+            }
+        }
+
+        // Poll every 2 seconds
+        setInterval(updateRateLimits, 2000);
+        setInterval(updateJobs, 3000);
+        
+        // Initial load
+        updateRateLimits();
+        updateJobs();
+    </script>
+</body>
+</html>

@@ -1,0 +1,156 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  Shopify → HubSpot field mapping definitions
+#
+#  Format per event:
+#    fields:
+#      <shopify.dot.path>: <hubspot_property>          # simple rename
+#      <shopify.dot.path>:
+#        target: <hubspot_property>
+#        transform: <function_name>                     # registered in transformer.py
+#
+#    target_object : contact | product | deal
+#    upsert_key    : HubSpot property used to find existing records
+#    action        : create (default) | archive | adjust_value
+#    stage         : HubSpot deal stage ID (for deal events)
+# ─────────────────────────────────────────────────────────────────────────────
+
+"customers/create":
+  target_object: contact
+  fields:
+    email: email
+    first_name: firstname
+    last_name: lastname
+    phone: phone
+    "default_address.city": city
+    "default_address.country_code": country
+    total_spent:
+      target: lifetimevalue
+      transform: to_float
+    accepts_marketing:
+      target: hs_marketable_status
+      transform: bool_to_yes_no
+    tags:
+      target: hs_lead_status
+      transform: shopify_tags_to_hs_status
+
+"customers/update":
+  target_object: contact
+  upsert_key: email
+  fields:
+    email: email
+    first_name: firstname
+    last_name: lastname
+    phone: phone
+    total_spent:
+      target: lifetimevalue
+      transform: to_float
+    tags:
+      target: hs_lead_status
+      transform: shopify_tags_to_hs_status
+
+"products/create":
+  target_object: product
+  fields:
+    title: name
+    body_html:
+      target: description
+      transform: strip_html
+    vendor: hs_sku
+    product_type: hs_product_type
+    "variants.0.price":
+      target: price
+      transform: to_float
+    "variants.0.inventory_quantity":
+      target: quantity_available
+      transform: to_int
+    id:
+      target: hs_product_id
+      transform: to_str
+
+"products/update":
+  target_object: product
+  upsert_key: hs_sku
+  fields:
+    title: name
+    body_html:
+      target: description
+      transform: strip_html
+    "variants.0.price":
+      target: price
+      transform: to_float
+    "variants.0.inventory_quantity":
+      target: quantity_available
+      transform: to_int
+
+"products/delete":
+  target_object: product
+  action: archive
+  fields:
+    id:
+      target: hs_product_id
+      transform: to_str
+
+"orders/create":
+  target_object: deal
+  stage: appointmentscheduled
+  fields:
+    name: dealname
+    total_price:
+      target: amount
+      transform: to_float
+    currency: deal_currency_code
+    "customer.email": associatedEmail
+    created_at:
+      target: closedate
+      transform: iso_to_timestamp
+    id:
+      target: hs_object_id
+      transform: to_str
+
+"orders/updated":
+  target_object: deal
+  upsert_key: dealname
+  fields:
+    name: dealname
+    total_price:
+      target: amount
+      transform: to_float
+
+"orders/cancelled":
+  target_object: deal
+  upsert_key: dealname
+  stage: closedlost
+  fields:
+    name: dealname
+
+"orders/fulfilled":
+  target_object: deal
+  upsert_key: dealname
+  stage: closedwon
+  fields:
+    name: dealname
+    fulfilled_at:
+      target: closedate
+      transform: iso_to_timestamp
+
+"refunds/create":
+  target_object: deal
+  action: adjust_value
+  fields:
+    order_id:
+      target: shopify_order_id
+      transform: to_str
+    transactions:
+      target: refund_amount
+      transform: sum_refund_transactions
+
+"checkouts/update":
+  target_object: contact
+  fields:
+    email: email
+    "billing_address.first_name": firstname
+    "billing_address.last_name": lastname
+    "billing_address.phone": phone
+    total_price:
+      target: hs_predictedrevenue
+      transform: to_float
